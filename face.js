@@ -178,25 +178,118 @@ export function pickTone(face,point){
   return skinTone(context(face.image).getImageData(0,0,W,H).data,face.skin,point)
 }
 
-// A single continuous field inside the face oval. No source feature edges or
-// per-sticker colour samples contribute to the interior, even after dragging.
-export function blank({image,skin,customTone}){
-  const c=canvas(),ctx=context(c)
+// Model the low-frequency light on the face independently of the moving
+// stickers. Sample both sides as well as the forehead and chin, never the eyes.
+function lightField(skin,parts,data,base){
+  const {oval,span:s}=skin
+  const top=Math.min(...oval.map(p=>p[1])),bottom=Math.max(...oval.map(p=>p[1]))
+  const cx=(parts[2].x+parts[3].x)/2,eyeY=(parts[2].y+parts[3].y)/2
+  const browY=Math.min(parts[0].y,parts[1].y)
+  const mouth=parts[5],sites=[]
+  const luminance=c=>.25*c[0]+.65*c[1]+.1*c[2]
+  const add=(x,y)=>{
+    const rgb=skinTone(data,skin,[x,y])
+    if(!rgb||Math.min(...rgb)>247)return
+    const ratio=luminance(rgb)/Math.max(1,luminance(base))
+    if(ratio<.54||ratio>1.78)return
+    sites.push({x,y,rgb})
+  }
+  for(const [x,y] of contourSites(skin)){
+    if(y<eyeY+.165*s||y>bottom-.11*s)continue
+    add(x,y)
+    const inner=x+Math.sign(cx-x)*s*.066
+    if(y<mouth.y-.14*s||Math.abs(inner-mouth.x)>mouth.w*.63)add(inner,y)
+  }
+  const foreheadY=top+(browY-top)*.42
+  for(const f of [-.23,-.12,0,.12,.23])add(cx+f*s,foreheadY)
+  for(const f of [-.12,0,.12])add(mouth.x+f*s,bottom-.077*s)
+  for(const f of [-.32,.32])add(cx+f*s,eyeY+.195*s)
+  const size=12,mini=canvas(W/size,H/size),ctx=context(mini)
+  const field=ctx.createImageData(mini.width,mini.height)
+  for(let j=0;j<mini.height;j++)for(let i=0;i<mini.width;i++){
+    const x=(i+.5)*size,y=(j+.5)*size
+    const value=[0,0,0]
+    let sum=0
+    for(const point of sites){
+      const d=((x-point.x)**2+(y-point.y)**2)/(s*s)+.024
+      const weight=1/(d*d)
+      for(let k=0;k<3;k++)value[k]+=weight*point.rgb[k]
+      sum+=weight
+    }
+    const index=(j*mini.width+i)*4
+    for(let k=0;k<3;k++)field.data[index+k]=sum?value[k]/sum:base[k]
+    field.data[index+3]=255
+  }
+  ctx.putImageData(field,0,0)
+  const out=context(canvas())
+  out.imageSmoothingQuality='high'
+  out.drawImage(mini,0,0,W,H)
+  return out.getImageData(0,0,W,H).data
+}
+
+// A feathered union of the actual cutouts prevents either eye or a corner
+// of the mouth showing through on a tilted or off-centre face.
+function removalMask(parts){
+  const small=canvas(W/3,H/3),g=context(small)
+  g.scale(1/3,1/3)
+  for(const part of parts)paint(g,part,9)
+  const layer=context(canvas())
+  layer.drawImage(small,0,0,W,H)
+  const a=layer.getImageData(0,0,W,H).data
+  const radius=31
+  const temp=new Float32Array(W*H),alpha=new Float32Array(W*H)
+  for(let y=0;y<H;y++){
+    let sum=0
+    for(let x=-radius;x<W;x++){
+      if(x+radius<W)sum+=a[4*(y*W+x+radius)+3]
+      if(x>radius)sum-=a[4*(y*W+x-radius-1)+3]
+      if(x>=0)temp[y*W+x]=sum/255/(2*radius+1)
+    }
+  }
+  for(let x=0;x<W;x++){
+    let sum=0
+    for(let y=-radius;y<H;y++){
+      if(y+radius<H)sum+=temp[(y+radius)*W+x]
+      if(y>radius)sum-=temp[(y-radius-1)*W+x]
+      if(y>=0)alpha[y*W+x]=smooth(sum/(2*radius+1)*1.55)
+    }
+  }
+  return alpha
+}
+
+export function blank(face){
+  const {image,skin,customTone,parts}=face
+  const ctx=context(canvas())
   ctx.drawImage(image,0,0)
   const frame=ctx.getImageData(0,0,W,H),pixels=frame.data
   const {oval,span,brows}=skin
-  const tone=customTone??skinTone(pixels,skin)
+  const auto=skinTone(pixels,skin)
+  // Reuse the base map when changing colours in the preview.
+  const map=skin.light??=lightField(skin,parts,pixels,auto)
+  const mask=removalMask(parts)
+  // Match the strength of the photograph's fine grain, rather than copying
+  // skin patches (which can repeat creases or parts of the eye).
+  const noise=[]
+  for(const [x,y] of contourSites(skin)){
+    const u=Math.round(x),v=Math.round(y)
+    if(u<15||v<15||u>=W-15||v>=H-15)continue
+    let energy=0
+    for(let j=-10;j<=10;j+=2)for(let k=-10;k<=10;k+=2){
+      const i=((v+j)*W+u+k)*4+1
+      const local=(pixels[i-8]+pixels[i+8]+pixels[i-8*W]+pixels[i+8*W])*.25
+      energy+=Math.min(12,Math.abs(pixels[i]-local))
+    }
+    noise.push(energy/121)
+  }
+  noise.sort((a,b)=>a-b)
+  const grainWidth=bounds((noise[noise.length>>1]||1.5)*2.8,4,16)
   const top=Math.min(...oval.map(p=>p[1])),bottom=Math.max(...oval.map(p=>p[1]))
-  const browY=(brows[0][1]+brows[1][1])/2
-  const middle=(brows[0][0]+brows[1][0])/2
   const edges=oval.map(([x,y],i)=>{
     const [u,v]=oval[(i+1)%oval.length]
     return {x,y,u,v}
   })
-  // Feather inside the measured contour. Protect dark hair near the temples,
-  // but stop before the brows even if their outer tips touch the hairline.
   let seed=12345
-  for(let y=Math.max(0,Math.ceil(top));y<Math.min(H,bottom);y++){
+  for(let y=Math.max(0,Math.floor(top));y<Math.min(H,bottom);y++){
     let lo=W,hi=0
     for(const e of edges){
       if((e.y<=y)===(e.v<=y))continue
@@ -204,26 +297,32 @@ export function blank({image,skin,customTone}){
       lo=Math.min(lo,x);hi=Math.max(hi,x)
     }
     if(lo>=hi)continue
-    const topFade=smooth((y-top)/(span*.178))
-    const lowerFade=smooth((bottom-y)/(span*.164))
-    const jaw=smooth((y-browY)/(.35*span))
-    const side=span*(.083+.116*jaw)
-    const eyeLine=smooth((y-browY+span*.06)/(.17*span))
-    for(let x=Math.max(0,Math.ceil(lo));x<Math.min(W,hi);x++){
-      const i=(y*W+x)*4
-      const margin=Math.min(x-lo,hi-x)
-      const outer=x<middle?brows[0][0]-x:x-brows[1][0]
-      const nearHair=smooth((outer/span-.015)/.032)*(1-eyeLine)
-      const shadeRatio=(pixels[i]+pixels[i+1])/(tone[0]+tone[1]+1)
-      const preserve=nearHair*(1-smooth((shadeRatio-.40)/.32))
-      const mix=topFade*lowerFade*smooth(margin/side)*(1-preserve)
-      // The base tone already includes the shading at the jaw.
+    for(let x=Math.max(0,Math.floor(lo));x<Math.min(W,hi);x++){
+      const pixel=y*W+x,i=pixel*4
+      const margin=Math.max(0,Math.min(x-lo,hi-x))/span
+      const vert=Math.min(y-top,bottom-y)/span
+      const side=smooth(margin/.158),cap=smooth(vert/.222)
+      const depth=side*cap
+      const lum=(pixels[i]+pixels[i+1])/(map[i]+map[i+1]+1)
+      const beyond=x<W/2?brows[0][0]-x:x-brows[1][0]
+      const temple=smooth((beyond/span-.001)/.027)*(1-smooth((y-parts[2].y)/(.14*span)))
+      const hair=(1-smooth((lum-.34)/.41))*temple
+      const detail=mask[pixel]*smooth(margin/.055)
+      const mix=Math.max(depth,detail)*(1-hair)
+      // A very broad transition to the selected colour; match illumination
+      // right up to the contour instead of applying a constant oval of paint.
+      const customMix=customTone?smooth(margin/.37)*smooth(vert/.38):0
+      const center=depth*.25
       seed=(Math.imul(1664525,seed)+1013904223)>>>0
-      const grain=((seed>>>24)/255-.5)*4
-      for(let k=0;k<3;k++)pixels[i+k]+=mix*(tone[k]+grain-pixels[i+k])
+      const grain=((seed>>>24)/255-.5)*grainWidth
+      for(let k=0;k<3;k++){
+        let value=map[i+k]*(1-center)+auto[k]*center
+        if(customTone)value+=(customTone[k]-value)*customMix
+        pixels[i+k]+=mix*(value+grain-pixels[i+k])
+      }
     }
   }
   ctx.putImageData(frame,0,0)
-  return c
+  return ctx.canvas
 }
 

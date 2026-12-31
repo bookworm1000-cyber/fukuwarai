@@ -109,6 +109,19 @@ h1 span{-webkit-text-stroke:0}
 .swatch{width:1.15em;height:1.15em;flex:none;border-radius:50%;background:var(--tone,#8c584d);box-shadow:inset 0 0 0 1px #0002}
 #editRow button[aria-pressed=true],#colors button[aria-pressed=true]{border-color:#161616;background:#f4f4f5}
 #confirm:has(#colors:not([hidden])) #preview{max-height:36dvh;cursor:crosshair}
+#frameLayer{position:absolute;inset:0;pointer-events:none;width:100%;height:100%;z-index:2}
+#frameOptions{display:flex;align-items:center;justify-content:center;gap:12px;min-height:36px}
+#frameOptions label{display:flex;align-items:center;gap:5px;font-size:14px;cursor:pointer;white-space:nowrap}
+#frameOptions input{accent-color:var(--red);margin:0}
+#eyewear{width:18px;height:18px}
+#sensitivity{width:min(20vw,112px)}
+#frameOptions #fixRims{min-height:32px;margin:0;font-size:13px;width:auto;padding-inline:10px}
+#frameOptions{gap:8px;flex-wrap:wrap}
+#rimTools button{font-size:14px;min-height:40px;margin:4px 0}
+#rimTools [aria-pressed=true]{background:#171717;border-color:#171717;color:white}
+#rimTools label{display:flex;align-items:center;gap:14px;padding:6px;font-size:14px}
+#rimTools input{flex:1;accent-color:var(--red)}
+#confirm:has(#rimTools:not([hidden])) #preview{cursor:crosshair;border-radius:8px}
 #tabs{display:flex;gap:4px;padding:4px 0}
 #tabs button{margin:0;min-height:36px;font-size:13px;padding:0 3px;border-radius:10px}
 #tabs button[aria-pressed=true]{background:#202020;color:#fff;border-color:#202020}

@@ -1,5 +1,6 @@
-import {canvas,context,W,H,example,blank,cut,detect,names} from './face.js?v=5'
-import {review,clearReview} from './review.js?v=5'
+import {canvas,context,W,H,example,blank,cut,detect,names} from './face.js?v=6'
+import {review,clearReview} from './review.js?v=6'
+import {frameLayer,stickerSource} from './frames.js?v=6'
 const $=id=>document.getElementById(id)
 const board=$('board'),tray=$('spares'),placed=$('placed'),panel=$('panel')
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n))
@@ -16,9 +17,14 @@ function init(data,demo=false){
   resultBlob=null
   face=data
   $('recheck').hidden=demo
-  context($('portrait')).drawImage(blank(face),0,0)
+  const base=blank(face)
+  context($('portrait')).drawImage(base,0,0)
+  const top=context($('frameLayer'))
+  top.clearRect(0,0,W,H)
+  frameLayer(face,top)
+  const source=stickerSource(face,base)
   items=face.parts.map((part,id)=>{
-    const art=cut(face.image,part,id),btn=document.createElement('button')
+    const art=cut(source,part,id),btn=document.createElement('button')
     btn.className='piece';btn.setAttribute('aria-label',names[id]);btn.append(art)
     btn.onpointerdown=e=>start(e,id)
     btn.onkeydown=e=>key(e,id)
@@ -349,6 +355,7 @@ function finish(){
     g.save();g.translate(x,y);g.rotate(a*Math.PI/180)
     g.drawImage(p.art,-p.art.width/2,-p.art.height/2);g.restore()
   }
+  frameLayer(face,g)
   const url=out.toDataURL('image/png')
   $('finished').src=url
   $('compare').textContent='元の写真を見る'

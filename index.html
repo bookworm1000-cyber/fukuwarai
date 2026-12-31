@@ -7,9 +7,9 @@
 <title>福笑い｜自撮りであそぶ顔パズル</title>
 <meta name="description" content="自分の顔で福笑い！ カメラで撮った写真やアルバムの一枚から、目・眉・鼻・口を切り抜いて遊べます。">
 <link rel="icon" href="mark.svg">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 <link rel="preload" href="assets/sample.png" as="image">
-<script type="module" src="game.js?v=5"></script>
+<script type="module" src="game.js?v=6"></script>
 </head>
 <body>
 <svg id="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -24,6 +24,7 @@
   <div id="board" aria-label="顔にパーツを置くエリア">
     <canvas id="portrait" width="1080" height="1200"></canvas>
     <div id="placed"></div>
+    <canvas id="frameLayer" width="1080" height="1200" aria-hidden="true"></canvas>
     <svg id="hint" hidden viewBox="0 0 110 150" aria-hidden="true"><g stroke="#171717" stroke-width="7" stroke-linecap="round"><path d="M57 10 42 29m44 1L62 43m38 17-25 4"/><path fill="#fff" stroke-width="5" stroke-linejoin="round" d="M30 110 8 77C3 68 15 62 21 71L39 94C39 86 49 84 54 90 57 83 66 86 68 91 79 86 86 104 91 116L92 124 60 144 26 132C12 125 15 114 24 115l14 2Z"/></g></svg>
   </div>
   <h1>福笑い<span aria-hidden="true">福</span></h1>
@@ -61,6 +62,19 @@
  <section id="confirm" hidden>
    <canvas id="preview"></canvas>
    <p id="status" role="status"></p>
+   <div id="frameOptions" hidden>
+    <label><input id="eyewear" type="checkbox">眼鏡を残す</label>
+    <label id="sensitivityRow" hidden>感度<input id="sensitivity" type="range" min="-45" max="55" step="5" value="0"></label>
+    <button id="fixRims" hidden>微調整</button>
+   </div>
+   <div id="rimTools" hidden>
+    <div class="row">
+     <button id="putBack" aria-pressed="true">元の写真を戻す</button>
+     <button id="rubOut" aria-pressed="false">消す</button>
+    </div>
+    <label>太さ<input id="tip" type="range" min="4" max="46" value="16"></label>
+    <div class="row"><button id="undoRim">ひとつ戻す</button><button id="finishRim">調整を終える</button></div>
+   </div>
    <div class="row" id="editRow">
     <button id="adjust" hidden>切り抜きを調整</button>
     <button id="tone" hidden><span class="swatch"></span>肌色を調整</button>
