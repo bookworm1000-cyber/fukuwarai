@@ -145,7 +145,15 @@ function show(id,title){
   if(!panel.open)panel.showModal()
   panel.scrollTop=0
 }
+let ticking
+function clearTimer(){
+  clearInterval(ticking);ticking=null
+  $('countdown').textContent=''
+  $('shutterLabel').textContent='撮る'
+  $('flip').disabled=$('delay').disabled=false
+}
 function stopCamera(){
+  clearTimer()
   stream?.getTracks().forEach(t=>t.stop());stream=null;$('video').srcObject=null
 }
 function close(){
@@ -160,9 +168,14 @@ panel.onclick=e=>{if(e.target===panel&&e.target.closest('dialog')){
 $('dismiss').onclick=$('resume').onclick=close
 $('help').onclick=()=>show('how','遊び方')
 $('reset').onclick=$('replay').onclick=()=>{close();reset()}
-$('photo').onclick=$('again').onclick=()=>{stopCamera();show('choose','写真をかえる')}
+$('photo').onclick=()=>{stopCamera();show('choose','写真をかえる')}
 $('demo').onclick=()=>{close();init(example(sample),true)}
-$('files').onclick=()=>$('file').click()
+$('files').onclick=$('again').onclick=()=>$('file').click()
+$('alternative').onclick=()=>{
+  serial++;stopCamera()
+  problem('端末のカメラで撮影するか、アルバムの写真を選んでください。',true)
+  $('heading').textContent='写真を選ぶ'
+}
 $('native').onclick=()=>$('capture').click()
 function problem(msg,camera=false){
   stopCamera();$('message').textContent=msg;$('native').hidden=!camera
@@ -171,27 +184,66 @@ function problem(msg,camera=false){
 async function openCamera(){
   const token=++serial
   stopCamera()
-  if(!navigator.mediaDevices?.getUserMedia){show('choose','写真をかえる');$('capture').click();return}
+  if(!navigator.mediaDevices?.getUserMedia){
+    problem('端末のカメラで撮影するか、Safari や Chrome でこのページを開いてください。',true)
+    $('capture').click()
+    return
+  }
   show('cameraView','顔を撮影')
-  $('shutter').disabled=true
+  $('cameraStatus').textContent='カメラの使用を許可してください'
+  $('flip').disabled=$('shutter').disabled=true
   const v=$('video')
   try{
     const next=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:front?'user':'environment'},width:{ideal:1600},height:{ideal:1600}}})
-    if(token!==serial){next.getTracks().forEach(t=>t.stop());return}
+    if(token!==serial || document.hidden){
+      next.getTracks().forEach(t=>t.stop())
+      if(token===serial)close()
+      return
+    }
     stream=next
+    const track=stream.getVideoTracks()[0]
+    track.onended=()=>{
+      if(token===serial && stream===next)problem('カメラが停止しました。もう一度お試しください。',true)
+    }
+    const facing=track.getSettings?.().facingMode
+    if(facing)front=facing==='user'
     v.srcObject=stream
     v.style.transform=front?'scaleX(-1)':'none'
     await v.play()
-    if(token===serial)$('shutter').disabled=false
+    if(token===serial){
+      $('flip').disabled=$('shutter').disabled=false
+      $('cameraStatus').textContent='顔を枠に合わせてください'
+    }
   }catch(e){
-    if(token===serial)problem('カメラの利用を許可するか、撮影済みの写真を選んでください。',true)
+    if(token!==serial)return
+    const notes={
+      NotAllowedError:'カメラの使用が許可されていません。端末のカメラを使うか、ブラウザの設定でカメラを許可してください。',
+      NotFoundError:'カメラが見つかりません。カメラのあるスマホで開くか、写真を選んでください。',
+      NotReadableError:'カメラを使っている別のアプリを閉じて、もう一度お試しください。'
+    }
+    problem(notes[e.name]||'端末のカメラで撮影するか、Safari や Chrome で開いてください。',true)
   }
 }
-$('shoot').onclick=()=>{front=true;openCamera()}
+$('take').onclick=$('shoot').onclick=$('reopen').onclick=()=>{front=true;openCamera()}
 $('flip').onclick=()=>{front=!front;openCamera()}
 $('shutter').onclick=()=>{
+  if(ticking){clearTimer();return}
+  if(!$('delay').checked){takePhoto();return}
+  $('flip').disabled=$('delay').disabled=true
+  $('shutterLabel').textContent='中止'
+  let count=3
+  $('countdown').textContent=count
+  ticking=setInterval(()=>{
+    if(--count===0){clearTimer();takePhoto()}
+    else $('countdown').textContent=count
+  },1000)
+}
+function takePhoto(){
   const v=$('video')
-  if(!v.videoWidth)return
+  if(!stream||!v.videoWidth||v.readyState<2){
+    problem('映像を取得できませんでした。もう一度撮影してください。',true)
+    return
+  }
   const scale=Math.max(v.clientWidth/v.videoWidth,v.clientHeight/v.videoHeight)
   const w=v.clientWidth/scale,h=v.clientHeight/scale,c=canvas(w,h),g=context(c)
   if(front){g.translate(c.width,0);g.scale(-1,1)}
@@ -200,7 +252,7 @@ $('shutter').onclick=()=>{
 }
 window.addEventListener('pagehide',stopCamera)
 document.addEventListener('visibilitychange',()=>{
-  if(document.hidden&&!$('cameraView').hidden&&panel.open)close()
+  if(document.hidden&&stream&&!$('cameraView').hidden&&panel.open)close()
 })
 for(const input of [$('file'),$('capture')]){
   input.onchange=async()=>{
@@ -214,7 +266,7 @@ for(const input of [$('file'),$('capture')]){
       const s=Math.min(1,1600/Math.max(img.width,img.height))
       const c=canvas(img.width*s,img.height*s)
       context(c).drawImage(img,0,0,c.width,c.height)
-      prepare(c,input===$('capture'))
+      prepare(c,input===$('capture')?'native':false)
     }catch{if(token===serial)problem('画像を開けませんでした。JPEG または PNG の写真を選んでください。')}
     finally{URL.revokeObjectURL(url)}
   }
@@ -245,6 +297,7 @@ async function prepare(img,camera){
   }
 }
 $('retry').onclick=()=>{
+  if(fromCamera==='native'){$('capture').click();return}
   serial++;candidate=null
   if(fromCamera)openCamera()
   else show('choose','写真をかえる')

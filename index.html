@@ -7,9 +7,9 @@
 <title>福笑い｜自撮りであそぶ顔パズル</title>
 <meta name="description" content="自分の顔で福笑い！ カメラで撮った写真やアルバムの一枚から、目・眉・鼻・口を切り抜いて遊べます。">
 <link rel="icon" href="mark.svg">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 <link rel="preload" href="assets/sample.png" as="image">
-<script type="module" src="game.js"></script>
+<script type="module" src="game.js?v=2"></script>
 </head>
 <body>
 <svg id="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -28,7 +28,8 @@
   </div>
   <h1>福笑い<span aria-hidden="true">福</span></h1>
   <header>
-    <button id="photo"><svg><use href="#camera"/></svg>写真をかえる</button>
+    <button id="take"><svg><use href="#camera"/></svg>撮ってあそぶ</button>
+    <button id="photo" class="round" aria-label="写真をかえる" title="アルバムから選ぶ・見本に戻す"><svg><use href="#album"/></svg></button>
     <button id="blind" class="round" aria-label="目隠しモード" aria-pressed="false" title="目隠しモード"><svg><use href="#eye"/></svg></button>
     <button id="help" class="round" aria-label="遊び方">?</button>
   </header>
@@ -50,9 +51,12 @@
    <small>写真はこの端末内で処理し、送信しません。</small>
  </section>
  <section id="cameraView" hidden>
-   <div id="live"><video id="video" muted playsinline autoplay></video><div class="guide"></div></div>
-   <p>顔を枠に合わせてください</p>
-   <div class="row"><button id="flip">カメラ切替</button><button id="shutter" class="red"><svg><use href="#camera"/></svg>撮る</button></div>
+   <div id="live"><video id="video" muted playsinline autoplay></video><div class="guide"></div><output id="countdown" aria-live="polite"></output></div>
+   <p id="cameraStatus" role="status"></p>
+   <label id="timer"><input type="checkbox" id="delay">3秒タイマー</label>
+   <div class="row"><button id="flip">カメラ切替</button><button id="shutter" class="red"><svg><use href="#camera"/></svg><span id="shutterLabel">撮る</span></button></div>
+   <button id="alternative" class="plain">端末のカメラ・アルバムを使う</button>
+   <small>写真はこの端末内で処理し、送信しません。</small>
  </section>
  <section id="confirm" hidden>
    <canvas id="preview"></canvas>
@@ -62,10 +66,11 @@
  <section id="error" hidden>
    <p id="message"></p>
    <button id="native" class="red">端末のカメラで撮る</button>
-   <button id="again">写真を選び直す</button>
+   <button id="again"><svg><use href="#album"/></svg>アルバムから選ぶ</button>
+   <button class="plain" id="reopen">もう一度カメラを開く</button>
  </section>
  <section id="how" hidden>
-  <ol><li>「写真をかえる」で自撮りするか、見本のまま遊びます。</li><li>眉・目・鼻・口を顔にドラッグ。パーツを選んでから、置きたい場所をタップしてもOK。</li><li>顔の上のパーツをタップすると回転します。戻すボタンで一手前に戻れます。</li><li>「できあがり」で完成！ 画像を保存したり、元の写真と見比べたりできます。</li></ol>
+  <ol><li>「撮ってあそぶ」で自撮りするか、写真アイコンからアルバムの写真を選びます。見本のままでも遊べます。</li><li>眉・目・鼻・口を顔にドラッグ。パーツを選んでから、置きたい場所をタップしてもOK。</li><li>顔の上のパーツをタップすると回転します。戻すボタンで一手前に戻れます。</li><li>「できあがり」で完成！ 画像を保存したり、元の写真と見比べたりできます。</li></ol>
   <p>目に斜線のボタンで目隠しに挑戦。置いたパーツは完成まで隠れます。</p>
   <button class="red" id="reset">最初からあそぶ</button>
   <button id="resume">つづける</button>
@@ -76,8 +81,8 @@
    <div class="row"><button id="share">共有</button><button id="download" class="red"><svg><use href="#save"/></svg>画像を保存</button></div>
    <button id="replay">もう一度あそぶ</button>
  </section>
-</dialog>
 <input type="file" id="file" accept="image/*" hidden>
 <input type="file" id="capture" accept="image/*" capture="user" hidden>
+</dialog>
 <noscript>JavaScriptを有効にしてください。</noscript>
 </body></html>
