@@ -7,9 +7,9 @@
 <title>福笑い｜自撮りであそぶ顔パズル</title>
 <meta name="description" content="自分の顔で福笑い！ カメラで撮った写真やアルバムの一枚から、目・眉・鼻・口を切り抜いて遊べます。">
 <link rel="icon" href="mark.svg">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 <link rel="preload" href="assets/sample.png" as="image">
-<script type="module" src="game.js?v=2"></script>
+<script type="module" src="game.js?v=3"></script>
 </head>
 <body>
 <svg id="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -33,7 +33,7 @@
     <button id="blind" class="round" aria-label="目隠しモード" aria-pressed="false" title="目隠しモード"><svg><use href="#eye"/></svg></button>
     <button id="help" class="round" aria-label="遊び方">?</button>
   </header>
-  <aside id="tray"><strong>のこり</strong><div id="spares"></div></aside>
+  <aside id="tray"><strong>のこり</strong><div id="spares"></div><button id="scatter" hidden>全部外す</button></aside>
   <footer>
     <button id="done" class="red">できあがり</button>
     <button id="undo" class="round" aria-label="ひとつ戻す"><svg><use href="#back"/></svg></button>
@@ -61,6 +61,13 @@
  <section id="confirm" hidden>
    <canvas id="preview"></canvas>
    <p id="status" role="status"></p>
+   <button id="adjust" hidden>切り抜きを調整</button>
+   <div id="tools" hidden>
+    <div id="tabs"></div>
+    <label>幅<input type="range" id="sx" min="60" max="165" value="100"></label>
+    <label>高さ<input type="range" id="sy" min="60" max="165" value="100"></label>
+    <button class="plain" id="restore">このパーツを元に戻す</button>
+   </div>
    <div class="row"><button id="retry">選び直す</button><button id="apply" class="red">これで遊ぶ</button></div>
  </section>
  <section id="error" hidden>
@@ -70,8 +77,9 @@
    <button class="plain" id="reopen">もう一度カメラを開く</button>
  </section>
  <section id="how" hidden>
-  <ol><li>「撮ってあそぶ」で自撮りするか、写真アイコンからアルバムの写真を選びます。見本のままでも遊べます。</li><li>眉・目・鼻・口を顔にドラッグ。パーツを選んでから、置きたい場所をタップしてもOK。</li><li>顔の上のパーツをタップすると回転します。戻すボタンで一手前に戻れます。</li><li>「できあがり」で完成！ 画像を保存したり、元の写真と見比べたりできます。</li></ol>
+  <ol><li>「撮ってあそぶ」で自撮りするか、写真アイコンからアルバムの写真を選びます。見本のままでも遊べます。</li><li>自分の写真ではパーツが元の位置に並びます。「全部外す」でトレイに戻せます。眉・目・鼻・口を顔にドラッグ。パーツを選んでから、置きたい場所をタップしてもOK。</li><li>顔の上のパーツをタップすると回転します。戻すボタンで一手前に戻れます。</li><li>「できあがり」で完成！ 画像を保存したり、元の写真と見比べたりできます。</li></ol>
   <p>目に斜線のボタンで目隠しに挑戦。置いたパーツは完成まで隠れます。</p>
+  <button id="recheck" hidden>切り抜きを直す</button>
   <button class="red" id="reset">最初からあそぶ</button>
   <button id="resume">つづける</button>
  </section>

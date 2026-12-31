@@ -97,4 +97,20 @@ h1{white-space:nowrap; -webkit-text-stroke:.019em}
 h1 span{-webkit-text-stroke:0}
 @media(min-aspect-ratio: 11/10){h1{left:calc(50% - 46 * var(--unit));font-size:calc(14.1 * var(--unit))}}
 @media(max-aspect-ratio: 11/10){#game{--bw:min(136vw,var(--avail) * .9)}}
+#tray:has(#scatter:not([hidden])){justify-content:center;gap:16px}
+#tray:has(#scatter:not([hidden])) #spares{display:none}
+#scatter{min-height:44px;font-size:clamp(14px,1.5vw,24px);padding:.6em .9em}
+#panel:has(#tools:not([hidden])){padding:16px 20px}
+#panel:has(#tools:not([hidden])) h2{margin-bottom:8px;font-size:19px}
+#confirm #preview{cursor:pointer;touch-action:none}
+#confirm:has(#tools:not([hidden])) #preview{max-height:39dvh;cursor:move}
+#confirm #status{margin:9px 0;font-size:14px}
+#adjust{min-height:40px;font-size:14px}
+#tabs{display:flex;gap:4px;padding:4px 0}
+#tabs button{margin:0;min-height:36px;font-size:13px;padding:0 3px;border-radius:10px}
+#tabs button[aria-pressed=true]{background:#202020;color:#fff;border-color:#202020}
+#tools label{display:flex;align-items:center;gap:10px;font-size:13px;height:32px}
+#tools input{accent-color:var(--red);flex:1;min-width:0}
+#restore{margin:0;color:#555;font-size:12px;min-height:30px}
+@media(max-aspect-ratio:11/10){#scatter{font-size:16px}#tray:has(#scatter:not([hidden])) strong{font-size:4.3vw}}
 

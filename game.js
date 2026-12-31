@@ -1,4 +1,5 @@
-import {canvas,context,W,H,example,blank,cut,detect,names} from './face.js'
+import {canvas,context,W,H,example,blank,cut,detect,names} from './face.js?v=3'
+import {review,clearReview} from './review.js?v=3'
 const $=id=>document.getElementById(id)
 const board=$('board'),tray=$('spares'),placed=$('placed'),panel=$('panel')
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n))
@@ -14,6 +15,7 @@ function init(data,demo=false){
   $('compare').onclick=$('download').onclick=null
   resultBlob=null
   face=data
+  $('recheck').hidden=demo
   context($('portrait')).drawImage(blank(face),0,0)
   items=face.parts.map((part,id)=>{
     const art=cut(face.image,part,id),btn=document.createElement('button')
@@ -23,6 +25,10 @@ function init(data,demo=false){
     return {id,art,btn,pos:null}
   })
   reset(demo)
+  if(!demo){
+    items.forEach((p,i)=>{const {x,y}=face.parts[i];p.pos=[x,y,0]})
+    render()
+  }
 }
 function reset(demo=false){
   selected=-1;drag=null;history=[]
@@ -53,7 +59,8 @@ function render(){
   placed.style.pointerEvents=selected===-1?'auto':'none'
   $('blind').setAttribute('aria-pressed',String(blind))
   $('undo').disabled=!history.length
-  $('tray').querySelector('strong').textContent=tray.childElementCount?'のこり':'完成'
+  $('scatter').hidden=!!tray.childElementCount
+  $('tray').querySelector('strong').textContent=tray.childElementCount?'のこり':'パーツ'
 }
 function position(p,[x,y,a]){
   Object.assign(p.btn.style,{width:p.art.width/W*100+'%',left:x/W*100+'%',top:y/H*100+'%','zIndex':p.id===selected?3:1})
@@ -125,6 +132,9 @@ function key(e,id){
   else tap(p)
   p.btn.focus()
 }
+$('scatter').onclick=()=>{
+  remember();items.forEach(p=>p.pos=null);selected=-1;render()
+}
 $('undo').onclick=()=>{
   if(!history.length)return
   const last=history.pop()
@@ -158,7 +168,7 @@ function stopCamera(){
 }
 function close(){
   serial++;stopCamera();candidate=null
-  $('preview').width=1;panel.close()
+  clearReview();$('preview').width=1;panel.close()
 }
 panel.oncancel=e=>{e.preventDefault();close()}
 panel.onclick=e=>{if(e.target===panel&&e.target.closest('dialog')){
@@ -277,6 +287,7 @@ function preview(img){
 }
 async function prepare(img,camera){
   const token=++serial
+  clearReview()
   fromCamera=camera;candidate=null
   show('confirm','写真を確認')
   preview(img)
@@ -286,8 +297,7 @@ async function prepare(img,camera){
   try{
     const data=await detect(img)
     if(token!==serial)return
-    candidate=data;preview(data.image)
-    $('status').textContent='この顔で福笑いを始めますか？'
+    candidate=data;review(data)
     $('apply').disabled=false
   }catch(e){
     if(token!==serial)return
@@ -296,15 +306,38 @@ async function prepare(img,camera){
     if(!errors[e.message])console.warn('顔検出',e.name,e.message)
   }
 }
+$('recheck').onclick=()=>{
+  clearReview()
+  fromCamera='edit'
+  candidate={...face,parts:face.parts.map(p=>({...p}))}
+  show('confirm','切り抜きを確認')
+  $('apply').disabled=false
+  $('retry').textContent='キャンセル'
+  review(candidate)
+  $('adjust').click()
+}
 $('retry').onclick=()=>{
+  if(fromCamera==='edit'){close();return}
   if(fromCamera==='native'){$('capture').click();return}
-  serial++;candidate=null
+  serial++;candidate=null;clearReview()
   if(fromCamera)openCamera()
   else show('choose','写真をかえる')
 }
 $('apply').onclick=()=>{
   if(!candidate)return
-  init(candidate);close();toast('パーツを顔にドラッグしてね')
+  if(fromCamera==='edit'){
+    const previous=items.map(p=>p.pos)
+    const hidden=blind
+    const originals=face.parts
+    init(candidate)
+    items.forEach((p,i)=>{
+      const old=previous[i]
+      if(!old||old[0]!==originals[i].x||old[1]!==originals[i].y||old[2]!==0)p.pos=old
+    })
+    blind=hidden;render();close();toast('切り抜きを更新しました')
+    return
+  }
+  init(candidate);close();toast('顔のパーツを動かすか「全部外す」をタップ')
 }
 function finish(){
   if(!face)return
