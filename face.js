@@ -58,7 +58,7 @@ export async function detect(source){
     rim([188,174,198,209,49,64,98,97,2,326,327,294,279,429,420,399,412],10),
     rim([61,185,40,39,37,0,267,269,270,409,291,375,321,405,314,17,84,181,91,146],14)
   ]
-  return {image,parts}
+  return {image,parts,skin:skinMap(p)}
 }
 
 // A rounded path through each feature's own landmarks, stored in local coordinates.
@@ -85,7 +85,7 @@ export function example(img){
   const mirror=pts=>pts.map(([x,y])=>[1080-x,y])
   const brow=[[340,423],[371,388],[409,382],[456,384],[493,403],[501,428],[453,406],[392,410]]
   const eye=[[344,476],[390,441],[429,440],[465,446],[496,486],[447,493],[397,493]]
-  return {image,parts:[contour(brow,11),contour(mirror(brow),11),contour(eye,15),contour(mirror(eye),15),
+  return {image,skin:demoMap(),parts:[contour(brow,11),contour(mirror(brow),11),contour(eye,15),contour(mirror(eye),15),
     contour([[502,514],[533,501],[575,513],[586,552],[625,580],[637,621],[610,634],[580,636],[545,655],[502,637],[462,638],[451,595],[493,555]],9),
     contour([[387,698],[470,676],[541,687],[620,676],[694,700],[654,786],[601,824],[538,834],[450,809]],12)]}
 }
@@ -107,106 +107,107 @@ export function cut(image,p){
   return c
 }
 
-// Restore only the small areas below each sticker. Keep all other source pixels.
-// Diffuse local skin colours from both sides of the boundary on a coarse grid.
-// Nearby eyes, lips, brow hair and hairline are excluded from the colour samples.
-export function blank({image,parts}){
-  const step=6,w=W/step,h=H/step
-  const mini=canvas(w,h),g=context(mini)
-  g.imageSmoothingQuality='high'
-  g.drawImage(image,0,0,w,h)
-  const frame=g.getImageData(0,0,w,h),pixels=frame.data
-  g.clearRect(0,0,w,h)
-  g.save();g.scale(1/step,1/step)
-  for(const p of parts)paint(g,p,12)
-  g.restore()
-  const mask=g.getImageData(0,0,w,h).data
-  const pool=[]
-  const [,,left,right,nose,mouth]=parts
-  const span=right.x-left.x
-  for(const eye of [left,right]){
-    const cx=eye.x+Math.sign(eye.x-nose.x)*span*.20,cy=(eye.y+nose.y*2)/3
-    for(let y=-3;y<=3;y++)for(let x=-3;x<=3;x++){
-      const i=(Math.round(cy/step+y)*w+Math.round(cx/step+x))*4
-      if(!mask[i+3]&&pixels[i]>0)pool.push(i)
-    }
+// Keep the face boundary independent of the editable sticker positions.
+const outline=[10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,
+  152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67]
+function skinMap(p){
+  const coordinates=ids=>ids.map(i=>[p[i].x,p[i].y])
+  return {
+    oval:coordinates(outline),
+    sites:coordinates([50,280,117,346,101,330,108,337,151]),
+    brows:coordinates([70,300]),
+    span:Math.hypot(p[234].x-p[454].x,p[234].y-p[454].y)
   }
-  pool.sort((a,b)=>pixels[a+1]-pixels[b+1])
-  const ref=pool[Math.floor(pool.length/2)]??4*(Math.round(mouth.y/step)*w+Math.round(left.x/step))
-  const rgb=new Float32Array(pixels)
-  const active=[]
-  for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
-    const i=4*(y*w+x)
-    const dark=pixels[i+1]<pixels[ref+1]*.62
-    const light=pixels[i+1]>pixels[ref+1]*1.60+15
-    if(mask[i+3]||dark||light){
-      active.push(i)
-      for(let k=0;k<3;k++)rgb[i+k]=pixels[ref+k]
+}
+
+// The sample has the same mapped features, without loading a model at launch.
+function demoMap(){
+  const left=[[540,255],[419,274],[370,300],[333,338],[308,385],[292,438],
+    [282,500],[277,560],[276,620],[282,683],[299,746],[327,798],
+    [355,836],[391,870],[420,896],[460,916],[494,929],[538,935]]
+  return {oval:[...left,...left.slice(1,-1).reverse().map(([x,y])=>[1080-x,y])],
+    sites:[[340,584],[744,588],[339,526],[747,529],[403,557],[683,559],[488,319],[607,320],[548,320]],
+    brows:[[334,410],[747,410]],span:536}
+}
+
+function smooth(t){
+  t=bounds(t,0,1)
+  return t*t*(3-2*t)
+}
+
+// Use a trimmed average per site. Discard patches containing hair, deep shadows
+// or highlights before combining the samples into a single colour.
+function skinTone(data,{sites,span}){
+  const radius=Math.round(span*.035)
+  const light=rgb=>rgb[0]*.26+rgb[1]*.63+rgb[2]*.11
+  const average=rows=>[0,1,2].map(k=>rows.reduce((sum,r)=>sum+r[k],0)/rows.length)
+  const samples=[]
+  for(const [x,y] of sites){
+    const rows=[]
+    for(let dy=-radius;dy<=radius;dy+=2)for(let dx=-radius;dx<=radius;dx+=2){
+      const u=Math.round(x)+dx,v=Math.round(y)+dy
+      if(u<0||v<0||u>=W||v>=H||dx*dx+dy*dy>radius*radius)continue
+      const i=4*(v*W+u)
+      rows.push([data[i],data[i+1],data[i+2]])
     }
+    if(!rows.length)continue
+    rows.sort((a,b)=>light(a)-light(b))
+    samples.push(average(rows.slice(Math.floor(rows.length*.2),Math.ceil(rows.length*.8))))
   }
-  const stride=4*w
-  for(let t=0;t<70;t++){
-    for(const i of active){
-      for(let k=i;k<i+3;k++){
-        const avg=(rgb[k-4]+rgb[k+4]+rgb[k-stride]+rgb[k+stride])*.25
-        rgb[k]+=1.64*(avg-rgb[k])
-      }
-    }
-  }
-  pixels.set(rgb);g.putImageData(frame,0,0)
-  const result=canvas(),ctx=context(result)
+  samples.sort((a,b)=>light(a)-light(b))
+  const median=light(samples[Math.floor(samples.length/2)])
+  const keep=samples.filter(c=>light(c)>=median*.76&&light(c)<=median*1.24)
+  return average(keep)
+}
+
+// A single continuous field inside the face oval. No source feature edges or
+// per-sticker colour samples contribute to the interior, even after dragging.
+export function blank({image,skin}){
+  const c=canvas(),ctx=context(c)
   ctx.drawImage(image,0,0)
-  const original=ctx.getImageData(0,0,W,H)
-  ctx.imageSmoothingQuality='high';ctx.drawImage(mini,0,0,W,H)
-  const fill=ctx.getImageData(0,0,W,H).data
-  ctx.clearRect(0,0,W,H)
-  for(const p of parts)paint(ctx,p,4)
-  const a=ctx.getImageData(0,0,W,H).data
-  const out=original.data
-  // Sample fine skin texture from the cheeks, independent of their brightness.
-  // Mirror the texture at patch boundaries. Use a copy so results don't depend on traversal order.
-  const tiles=[left,right].map(eye=>{
-    const cx=bounds(Math.round(eye.x+Math.sign(eye.x-nose.x)*span*.19),48,W-49)
-    const cy=bounds(Math.round((eye.y+nose.y*2)/3),48,H-49)
-    const texture=new Float32Array(64*64)
-    let mean=0
-    for(let j=0;j<64;j++)for(let k=0;k<64;k++){
-      const i=((cy+j-32)*W+cx+k-32)*4+1
-      const local=(out[i-8]+out[i+8]+out[i-8*W]+out[i+8*W]+out[i-8*W-8]+out[i+8*W-8]+out[i-8*W+8]+out[i+8*W+8])/8
-      const d=bounds(out[i]-local,-8,8)
-      texture[j*64+k]=d
-      mean+=d/4096
-    }
-    return texture.map(v=>(v-mean)*.78)
+  const frame=ctx.getImageData(0,0,W,H),pixels=frame.data
+  const {oval,span,brows}=skin
+  const tone=skinTone(pixels,skin)
+  const top=Math.min(...oval.map(p=>p[1])),bottom=Math.max(...oval.map(p=>p[1]))
+  const browY=(brows[0][1]+brows[1][1])/2
+  const middle=(brows[0][0]+brows[1][0])/2
+  const edges=oval.map(([x,y],i)=>{
+    const [u,v]=oval[(i+1)%oval.length]
+    return {x,y,u,v}
   })
-  const fold=v=>v%128<64?v%128:127-v%128
-  // A short, feathered edge keeps the skin outside each contour untouched.
-  const alpha=new Float32Array(W*H)
-  const radius=12
-  for(let y=0;y<H;y++){
-    let sum=0
-    for(let x=-radius;x<W;x++){
-      if(x+radius<W)sum+=a[(y*W+x+radius)*4+3]
-      if(x>radius)sum-=a[(y*W+x-radius-1)*4+3]
-      if(x>=0)alpha[y*W+x]=sum/((2*radius+1)**2*255)
+  // Feather inside the measured contour. Protect dark hair near the temples,
+  // but stop before the brows even if their outer tips touch the hairline.
+  let seed=12345
+  for(let y=Math.max(0,Math.ceil(top));y<Math.min(H,bottom);y++){
+    let lo=W,hi=0
+    for(const e of edges){
+      if((e.y<=y)===(e.v<=y))continue
+      const x=e.x+(e.u-e.x)*(y-e.y)/(e.v-e.y)
+      lo=Math.min(lo,x);hi=Math.max(hi,x)
+    }
+    if(lo>=hi)continue
+    const topFade=smooth((y-top)/(span*.178))
+    const lowerFade=smooth((bottom-y)/(span*.164))
+    const jaw=smooth((y-browY)/(.35*span))
+    const side=span*(.083+.116*jaw)
+    const eyeLine=smooth((y-browY+span*.06)/(.17*span))
+    for(let x=Math.max(0,Math.ceil(lo));x<Math.min(W,hi);x++){
+      const i=(y*W+x)*4
+      const margin=Math.min(x-lo,hi-x)
+      const outer=x<middle?brows[0][0]-x:x-brows[1][0]
+      const nearHair=smooth((outer/span-.015)/.032)*(1-eyeLine)
+      const shadeRatio=(pixels[i]+pixels[i+1])/(tone[0]+tone[1]+1)
+      const preserve=nearHair*(1-smooth((shadeRatio-.40)/.32))
+      const mix=topFade*lowerFade*smooth(margin/side)*(1-preserve)
+      // Keep just a little falloff toward the jaw and fine non-repeating grain.
+      const edge=Math.min(1,Math.abs(x-middle)*2/span)
+      const shade=1-.052*edge**3-.043*smooth((y-browY)/(.76*span))
+      seed=(Math.imul(1664525,seed)+1013904223)>>>0
+      const grain=((seed>>>24)/255-.5)*4
+      for(let k=0;k<3;k++)pixels[i+k]+=mix*(tone[k]*shade+grain-pixels[i+k])
     }
   }
-  for(let x=0;x<W;x++){
-    let mix=0
-    for(let y=-radius;y<H;y++){
-      if(y+radius<H)mix+=alpha[(y+radius)*W+x]
-      if(y>radius)mix-=alpha[(y-radius-1)*W+x]
-      if(y<0||mix<.001)continue
-      const i=4*(y*W+x)
-      // Vary the offset and orientation to avoid repeating cheek contours.
-      const texture=tiles[x<W/2?0:1]
-      const grain=texture[fold(y)*64+fold(x)]*.38+
-        texture[fold(x+Math.floor(y*.42))*64+fold(y+1780-Math.floor(x*.42))]*.4+
-        texture[fold(x*23+y*43)*64+fold(y*31+x*7)]*.38
-      for(let k=i;k<i+3;k++)out[k]+=mix*(fill[k]+grain-out[k])
-    }
-  }
-  ctx.putImageData(original,0,0)
-  return result
+  ctx.putImageData(frame,0,0)
+  return c
 }
 

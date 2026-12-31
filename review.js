@@ -1,4 +1,4 @@
-import {cut,context,W,H,names} from './face.js?v=3'
+import {cut,context,W,H,names} from './face.js?v=4'
 
 const $=id=>document.getElementById(id)
 const preview=$('preview'),g=context(preview)
