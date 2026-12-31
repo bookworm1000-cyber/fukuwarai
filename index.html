@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; connect-src 'self' https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>福笑い｜自撮りであそぶ顔パズル</title>
+<meta name="description" content="自分の顔で福笑い！ カメラで撮った写真やアルバムの一枚から、目・眉・鼻・口を切り抜いて遊べます。">
+<link rel="icon" href="mark.svg">
+<link rel="stylesheet" href="style.css">
+<link rel="preload" href="assets/sample.png" as="image">
+<script type="module" src="game.js"></script>
+</head>
+<body>
+<svg id="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<symbol id="camera" viewBox="0 0 24 24"><path d="M3.5 6.5H7l1.6-3h6.8l1.6 3h3.5a2 2 0 0 1 2 2V19a2 2 0 0 1-2 2h-17a2 2 0 0 1-2-2V8.5a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13.3" r="4.2"/></symbol>
+<symbol id="album" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="2"/><circle cx="8" cy="9" r="1.5"/><path d="m3 19 6-5 3 2 4-5 6 6"/></symbol>
+<symbol id="back" viewBox="0 0 24 24"><path d="m8 3-5 5 5 5M4 8h10a6 6 0 0 1 0 12h-4"/></symbol>
+<symbol id="eye" viewBox="0 0 24 24"><path d="M2 2l20 20M9 5a11 11 0 0 1 13 7l-2 3M5 6a15 15 0 0 0-4 6c3 6 9 10 16 6M9 9a4 4 0 0 0 6 6"/></symbol>
+<symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></symbol>
+<symbol id="save" viewBox="0 0 24 24"><path d="M12 2v13m-5-5 5 5 5-5M3 15v6h18v-6"/></symbol>
+</svg>
+<main id="game">
+  <div id="board" aria-label="顔にパーツを置くエリア">
+    <canvas id="portrait" width="1080" height="1200"></canvas>
+    <div id="placed"></div>
+    <svg id="hint" hidden viewBox="0 0 110 150" aria-hidden="true"><g stroke="#171717" stroke-width="7" stroke-linecap="round"><path d="M57 10 42 29m44 1L62 43m38 17-25 4"/><path fill="#fff" stroke-width="5" stroke-linejoin="round" d="M30 110 8 77C3 68 15 62 21 71L39 94C39 86 49 84 54 90 57 83 66 86 68 91 79 86 86 104 91 116L92 124 60 144 26 132C12 125 15 114 24 115l14 2Z"/></g></svg>
+  </div>
+  <h1>福笑い<span aria-hidden="true">福</span></h1>
+  <header>
+    <button id="photo"><svg><use href="#camera"/></svg>写真をかえる</button>
+    <button id="blind" class="round" aria-label="目隠しモード" aria-pressed="false" title="目隠しモード"><svg><use href="#eye"/></svg></button>
+    <button id="help" class="round" aria-label="遊び方">?</button>
+  </header>
+  <aside id="tray"><strong>のこり</strong><div id="spares"></div></aside>
+  <footer>
+    <button id="done" class="red">できあがり</button>
+    <button id="undo" class="round" aria-label="ひとつ戻す"><svg><use href="#back"/></svg></button>
+  </footer>
+  <div id="toast" role="status"></div>
+</main>
+<dialog id="panel" aria-labelledby="heading">
+ <button id="dismiss" class="round" aria-label="閉じる"><svg><use href="#close"/></svg></button>
+ <h2 id="heading"></h2>
+ <section id="choose" hidden>
+   <p>正面を向いた、ひとりの写真がおすすめです。</p>
+   <button class="red" id="shoot"><svg><use href="#camera"/></svg>カメラで撮る</button>
+   <button id="files"><svg><use href="#album"/></svg>アルバムから選ぶ</button>
+   <button id="demo" class="plain">見本の顔であそぶ</button>
+   <small>写真はこの端末内で処理し、送信しません。</small>
+ </section>
+ <section id="cameraView" hidden>
+   <div id="live"><video id="video" muted playsinline autoplay></video><div class="guide"></div></div>
+   <p>顔を枠に合わせてください</p>
+   <div class="row"><button id="flip">カメラ切替</button><button id="shutter" class="red"><svg><use href="#camera"/></svg>撮る</button></div>
+ </section>
+ <section id="confirm" hidden>
+   <canvas id="preview"></canvas>
+   <p id="status" role="status"></p>
+   <div class="row"><button id="retry">選び直す</button><button id="apply" class="red">これで遊ぶ</button></div>
+ </section>
+ <section id="error" hidden>
+   <p id="message"></p>
+   <button id="native" class="red">端末のカメラで撮る</button>
+   <button id="again">写真を選び直す</button>
+ </section>
+ <section id="how" hidden>
+  <ol><li>「写真をかえる」で自撮りするか、見本のまま遊びます。</li><li>眉・目・鼻・口を顔にドラッグ。パーツを選んでから、置きたい場所をタップしてもOK。</li><li>顔の上のパーツをタップすると回転します。戻すボタンで一手前に戻れます。</li><li>「できあがり」で完成！ 画像を保存したり、元の写真と見比べたりできます。</li></ol>
+  <p>目に斜線のボタンで目隠しに挑戦。置いたパーツは完成まで隠れます。</p>
+  <button class="red" id="reset">最初からあそぶ</button>
+  <button id="resume">つづける</button>
+ </section>
+ <section id="result" hidden>
+   <img id="finished" alt="できあがった福笑い">
+   <button id="compare" class="plain">元の写真を見る</button>
+   <div class="row"><button id="share">共有</button><button id="download" class="red"><svg><use href="#save"/></svg>画像を保存</button></div>
+   <button id="replay">もう一度あそぶ</button>
+ </section>
+</dialog>
+<input type="file" id="file" accept="image/*" hidden>
+<input type="file" id="capture" accept="image/*" capture="user" hidden>
+<noscript>JavaScriptを有効にしてください。</noscript>
+</body></html>
