@@ -1,5 +1,5 @@
-import {canvas,context,W,H,example,blank,cut,detect,names} from './face.js?v=4'
-import {review,clearReview} from './review.js?v=4'
+import {canvas,context,W,H,example,blank,cut,detect,names} from './face.js?v=5'
+import {review,clearReview} from './review.js?v=5'
 const $=id=>document.getElementById(id)
 const board=$('board'),tray=$('spares'),placed=$('placed'),panel=$('panel')
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n))

@@ -7,9 +7,9 @@
 <title>福笑い｜自撮りであそぶ顔パズル</title>
 <meta name="description" content="自分の顔で福笑い！ カメラで撮った写真やアルバムの一枚から、目・眉・鼻・口を切り抜いて遊べます。">
 <link rel="icon" href="mark.svg">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 <link rel="preload" href="assets/sample.png" as="image">
-<script type="module" src="game.js?v=4"></script>
+<script type="module" src="game.js?v=5"></script>
 </head>
 <body>
 <svg id="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -61,7 +61,14 @@
  <section id="confirm" hidden>
    <canvas id="preview"></canvas>
    <p id="status" role="status"></p>
-   <button id="adjust" hidden>切り抜きを調整</button>
+   <div class="row" id="editRow">
+    <button id="adjust" hidden>切り抜きを調整</button>
+    <button id="tone" hidden><span class="swatch"></span>肌色を調整</button>
+   </div>
+   <div id="colors" hidden>
+    <div class="row"><button id="autoTone">輪郭から自動</button><button id="warmTone"><span class="swatch"></span>赤茶</button></div>
+    <button id="dropper">写真から色を選ぶ</button>
+   </div>
    <div id="tools" hidden>
     <div id="tabs"></div>
     <label>幅<input type="range" id="sx" min="60" max="165" value="100"></label>

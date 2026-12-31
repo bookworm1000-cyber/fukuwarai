@@ -114,7 +114,6 @@ function skinMap(p){
   const coordinates=ids=>ids.map(i=>[p[i].x,p[i].y])
   return {
     oval:coordinates(outline),
-    sites:coordinates([50,280,117,346,101,330,108,337,151]),
     brows:coordinates([70,300]),
     span:Math.hypot(p[234].x-p[454].x,p[234].y-p[454].y)
   }
@@ -126,7 +125,6 @@ function demoMap(){
     [282,500],[277,560],[276,620],[282,683],[299,746],[327,798],
     [355,836],[391,870],[420,896],[460,916],[494,929],[538,935]]
   return {oval:[...left,...left.slice(1,-1).reverse().map(([x,y])=>[1080-x,y])],
-    sites:[[340,584],[744,588],[339,526],[747,529],[403,557],[683,559],[488,319],[607,320],[548,320]],
     brows:[[334,410],[747,410]],span:536}
 }
 
@@ -135,10 +133,23 @@ function smooth(t){
   return t*t*(3-2*t)
 }
 
-// Use a trimmed average per site. Discard patches containing hair, deep shadows
-// or highlights before combining the samples into a single colour.
-function skinTone(data,{sites,span}){
-  const radius=Math.round(span*.035)
+// Sample a narrow band inside both cheeks and the jaw, away from the background.
+function contourSites({oval,span}){
+  const ys=oval.map(p=>p[1]),top=Math.min(...ys),height=Math.max(...ys)-top
+  const sites=[]
+  for(const [x,y] of oval){
+    const level=(y-top)/height
+    if(level<.42||level>.91)continue
+    const dx=W/2-x,dy=top+height*.45-y
+    const t=span*.049/Math.max(1,Math.hypot(dx,dy))
+    sites.push([x+dx*t,y+dy*t])
+  }
+  return sites
+}
+
+function skinTone(data,skin,point){
+  const sites=point?[point]:contourSites(skin)
+  const radius=Math.max(3,Math.round(skin.span*(point ? .014 : .017)))
   const light=rgb=>rgb[0]*.26+rgb[1]*.63+rgb[2]*.11
   const average=rows=>[0,1,2].map(k=>rows.reduce((sum,r)=>sum+r[k],0)/rows.length)
   const samples=[]
@@ -154,20 +165,27 @@ function skinTone(data,{sites,span}){
     rows.sort((a,b)=>light(a)-light(b))
     samples.push(average(rows.slice(Math.floor(rows.length*.2),Math.ceil(rows.length*.8))))
   }
-  samples.sort((a,b)=>light(a)-light(b))
-  const median=light(samples[Math.floor(samples.length/2)])
-  const keep=samples.filter(c=>light(c)>=median*.76&&light(c)<=median*1.24)
-  return average(keep)
+  if(point)return samples[0]
+  const valid=samples.filter(c=>Math.min(...c)<249)
+  const sorted=(valid.length?valid:samples).sort((a,b)=>light(a)-light(b))
+  if(!sorted.length)return skinTone(data,skin,[W/2,H/2])
+  const median=light(sorted[Math.floor(sorted.length/2)])
+  const keep=sorted.filter(c=>light(c)>=median*.68&&light(c)<=median*1.28)
+  return average(keep.slice(Math.floor(keep.length*.12),Math.ceil(keep.length*.78)))
+}
+
+export function pickTone(face,point){
+  return skinTone(context(face.image).getImageData(0,0,W,H).data,face.skin,point)
 }
 
 // A single continuous field inside the face oval. No source feature edges or
 // per-sticker colour samples contribute to the interior, even after dragging.
-export function blank({image,skin}){
+export function blank({image,skin,customTone}){
   const c=canvas(),ctx=context(c)
   ctx.drawImage(image,0,0)
   const frame=ctx.getImageData(0,0,W,H),pixels=frame.data
   const {oval,span,brows}=skin
-  const tone=skinTone(pixels,skin)
+  const tone=customTone??skinTone(pixels,skin)
   const top=Math.min(...oval.map(p=>p[1])),bottom=Math.max(...oval.map(p=>p[1]))
   const browY=(brows[0][1]+brows[1][1])/2
   const middle=(brows[0][0]+brows[1][0])/2
@@ -199,12 +217,10 @@ export function blank({image,skin}){
       const shadeRatio=(pixels[i]+pixels[i+1])/(tone[0]+tone[1]+1)
       const preserve=nearHair*(1-smooth((shadeRatio-.40)/.32))
       const mix=topFade*lowerFade*smooth(margin/side)*(1-preserve)
-      // Keep just a little falloff toward the jaw and fine non-repeating grain.
-      const edge=Math.min(1,Math.abs(x-middle)*2/span)
-      const shade=1-.052*edge**3-.043*smooth((y-browY)/(.76*span))
+      // The base tone already includes the shading at the jaw.
       seed=(Math.imul(1664525,seed)+1013904223)>>>0
       const grain=((seed>>>24)/255-.5)*4
-      for(let k=0;k<3;k++)pixels[i+k]+=mix*(tone[k]*shade+grain-pixels[i+k])
+      for(let k=0;k<3;k++)pixels[i+k]+=mix*(tone[k]+grain-pixels[i+k])
     }
   }
   ctx.putImageData(frame,0,0)

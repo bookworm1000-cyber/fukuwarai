@@ -1,9 +1,42 @@
-import {cut,context,W,H,names} from './face.js?v=4'
+import {cut,context,W,H,names,blank,pickTone} from './face.js?v=5'
 
 const $=id=>document.getElementById(id)
 const preview=$('preview'),g=context(preview)
 const labels=['左眉','右眉','左目','右目','鼻','口']
 let face,original,active=-1,drag=null
+let picking=false,automatic
+const warm=[140,88,77]
+function updateSwatch(){
+  const rgb=face.customTone||automatic
+  $('tone').style.setProperty('--tone','rgb('+rgb.join(',')+')')
+}
+function showColor(){
+  picking=false
+  updateSwatch()
+  $('heading').textContent='肌色を調整'
+  $('status').textContent=face.customTone?'選んだ色でパーツを外した状態です。':'頬からあごの輪郭に沿って色を合わせました。'
+  $('dropper').textContent='写真から色を選ぶ'
+  $('autoTone').setAttribute('aria-pressed',String(!face.customTone))
+  $('warmTone').setAttribute('aria-pressed',String(face.customTone===warm))
+  g.drawImage(blank(face),0,0)
+}
+$('tone').onclick=()=>{
+  if(!$('colors').hidden){select(-1);return}
+  active=-1
+  $('tools').hidden=true
+  $('colors').hidden=$('adjust').hidden=false
+  $('tone').setAttribute('aria-pressed','true')
+  showColor()
+}
+$('autoTone').onclick=()=>{delete face.customTone;showColor()}
+$('warmTone').onclick=()=>{face.customTone=warm;showColor()}
+$('dropper').onclick=()=>{
+  if(picking){showColor();return}
+  picking=true
+  g.drawImage(face.image,0,0)
+  $('status').textContent='使いたい肌色の場所をタップしてください。'
+  $('dropper').textContent='色選びをやめる'
+}
 const clamp=(x,lo,hi)=>Math.min(hi,Math.max(lo,x))
 function draw(){
   g.drawImage(face.image,0,0)
@@ -24,6 +57,11 @@ function draw(){
   }
 }
 function select(id){
+  picking=false
+  $('colors').hidden=true
+  $('tone').hidden=false
+  $('tone').setAttribute('aria-pressed','false')
+  updateSwatch()
   active=id
   $('adjust').hidden=id>=0
   $('tools').hidden=id<0
@@ -54,6 +92,13 @@ preview.onpointerdown=e=>{
   if(!face||drag||!e.isPrimary)return
   const r=preview.getBoundingClientRect()
   const x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height
+  if(!$('colors').hidden){
+    if(picking){
+      face.customTone=pickTone(face,[x,y])
+      showColor()
+    }
+    return
+  }
   const scores=face.parts.map(p=>Math.hypot((x-p.x)/(p.w*p.sx),(y-p.y)/(p.h*p.sy)))
   const nearest=scores.indexOf(Math.min(...scores))
   const id=active>=0&&scores[active]<.6?active:nearest
@@ -74,10 +119,12 @@ preview.onpointermove=e=>{
 preview.onlostpointercapture=preview.onpointercancel=preview.onpointerup=()=>{drag=null}
 export function clearReview(){
   face=null;original=null;active=-1;drag=null
-  $('adjust').hidden=$('tools').hidden=true
+  $('tone').hidden=$('colors').hidden=$('adjust').hidden=$('tools').hidden=true
+  picking=false
 }
 export function review(data){
   face=data;original=data.parts.map(p=>({...p}))
+  automatic=pickTone(data)
   preview.width=W;preview.height=H
   select(-1)
 }
