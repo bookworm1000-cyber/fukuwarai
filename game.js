@@ -48,6 +48,9 @@ function render(){
   }
   tray.classList.toggle('many',tray.childElementCount>3)
   placed.classList.toggle('covered',blind)
+  // A touch near a sticker can be redirected to that button on mobile.
+  // While a tray piece is selected, the whole portrait is a drop target.
+  placed.style.pointerEvents=selected===-1?'auto':'none'
   $('blind').setAttribute('aria-pressed',String(blind))
   $('undo').disabled=!history.length
   $('tray').querySelector('strong').textContent=tray.childElementCount?'のこり':'完成'
@@ -58,7 +61,8 @@ function position(p,[x,y,a]){
 }
 function point(e,offset=0){
   const r=board.getBoundingClientRect()
-  return [clamp((e.clientX-r.left)*W/r.width,66,W-66),clamp((e.clientY-r.top-offset)*H/r.height,95,H-182)]
+  const margin=Math.max(66,(r.width-innerWidth)*.5*W/r.width+50)
+  return [clamp((e.clientX-r.left)*W/r.width,margin,W-margin),clamp((e.clientY-r.top-offset)*H/r.height,95,H-182)]
 }
 function start(e,id){
   if(drag||e.button!==0||!e.isPrimary)return
